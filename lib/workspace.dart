@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'logic.dart';
+import 'media.dart';
+import 'notifications.dart';
 import 'ui.dart';
 
 /// Cloudflare Worker (OpenAI-compatible) для ИИ-наставника.
@@ -45,6 +48,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   List<Map<String, dynamic>> habits = [];
   List<Map<String, dynamic>> goals = [];
   List<Map<String, dynamic>> tasks = [];
+  List<Map<String, dynamic>> notes = [];
   List<Map<String, String>> chat = [];
   final mentorController = TextEditingController();
   final chatScroll = ScrollController();
@@ -128,6 +132,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     habits = list(d['habits']);
     goals = list(d['goals']);
     tasks = list(d['tasks']);
+    notes = list(d['notes']);
     chat = List<Map<String, String>>.from(
       ((d['chat'] ?? []) as List).map((e) => Map<String, String>.from(e as Map)),
     );
@@ -152,6 +157,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     habits = [];
     goals = [];
     tasks = [];
+    notes = [];
     chat = [_greeting()];
   }
 
@@ -162,6 +168,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         'habits': habits,
         'goals': goals,
         'tasks': tasks,
+        'notes': notes,
         'chat': chat,
       };
 
@@ -250,16 +257,39 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   // ───────────────────────── каркас ─────────────────────────
 
-  static const _labels = ['Главная', 'Привычки', 'Цели', 'Задачи', 'Развитие', 'Статистика', 'Наставник', 'Профиль'];
+  /// Порядок страниц:
+  /// 0 Главная · 1 Привычки · 2 Заметки · 3 Задачи · 4 Цели · 5 Развитие · 6 Статистика · 7 Наставник · 8 Профиль
+  /// Нижняя панель: Главная · Привычки · Заметки · Задачи · Ещё
+  static const _labels = [
+    'Главная',
+    'Привычки',
+    'Заметки',
+    'Задачи',
+    'Цели',
+    'Развитие',
+    'Статистика',
+    'Наставник',
+    'Профиль',
+  ];
   static const _icons = [
     Icons.home_rounded,
     Icons.bolt_rounded,
-    Icons.flag_rounded,
+    Icons.sticky_note_2_rounded,
     Icons.checklist_rounded,
+    Icons.flag_rounded,
     Icons.trending_up_rounded,
     Icons.donut_large_rounded,
     Icons.auto_awesome,
     Icons.person_rounded,
+  ];
+
+  /// Иконки/лейблы только для нижней панели (4 пункта + Ещё).
+  static const _bottomLabels = ['Главная', 'Привычки', 'Заметки', 'Задачи'];
+  static const _bottomIcons = [
+    Icons.home_rounded,
+    Icons.bolt_rounded,
+    Icons.sticky_note_2_rounded,
+    Icons.checklist_rounded,
   ];
 
   @override
@@ -293,7 +323,17 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         ),
       );
     }
-    final pages = [_home(), _habits(), _goals(), _tasks(), _development(), _stats(), _mentor(), _profile()];
+    final pages = [
+      _home(),
+      _habits(),
+      _notes(),
+      _tasks(),
+      _goals(),
+      _development(),
+      _stats(),
+      _mentor(),
+      _profile(),
+    ];
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth > 760;
       return Scaffold(
@@ -318,7 +358,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             ),
           ]),
         ),
-        floatingActionButton: tab <= 3
+        floatingActionButton: tab <= 4
             ? FloatingActionButton(onPressed: _onFab, child: const Icon(Icons.add_rounded, size: 28))
             : null,
         bottomNavigationBar: wide
@@ -335,9 +375,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                 destinations: [
                   for (var i = 0; i < 4; i++)
                     NavigationDestination(
-                      icon: Icon(_icons[i], color: _muted),
-                      selectedIcon: Icon(_icons[i], color: kPurple),
-                      label: _labels[i],
+                      icon: Icon(_bottomIcons[i], color: _muted),
+                      selectedIcon: Icon(_bottomIcons[i], color: kPurple),
+                      label: _bottomLabels[i],
                     ),
                   NavigationDestination(
                     icon: Icon(Icons.grid_view_rounded, color: _muted),
@@ -355,9 +395,11 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       case 1:
         _habitSheet();
       case 2:
-        _goalSheet();
+        _noteSheet();
       case 3:
         _taskSheet();
+      case 4:
+        _goalSheet();
       default:
         _quickAdd();
     }
@@ -369,6 +411,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          _sheetTile(ctx, Icons.sticky_note_2_rounded, 'Новая заметка', 'Текст, фото, голос, напоминание', _noteSheet),
           _sheetTile(ctx, Icons.bolt_rounded, 'Новая привычка', 'Повторяется каждый день', _habitSheet),
           _sheetTile(ctx, Icons.checklist_rounded, 'Новая задача', 'Одно конкретное действие', _taskSheet),
           _sheetTile(ctx, Icons.flag_rounded, 'Новая цель', 'С шагами и сроком', _goalSheet),
@@ -390,10 +433,11 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Future<void> _showMore() async {
     const more = <(int, String, IconData)>[
-      (4, 'Развитие', Icons.trending_up_rounded),
-      (5, 'Статистика', Icons.donut_large_rounded),
-      (6, 'ИИ-наставник', Icons.auto_awesome),
-      (7, 'Профиль', Icons.person_rounded),
+      (4, 'Цели', Icons.flag_rounded),
+      (5, 'Развитие', Icons.trending_up_rounded),
+      (6, 'Статистика', Icons.donut_large_rounded),
+      (7, 'ИИ-наставник', Icons.auto_awesome),
+      (8, 'Профиль', Icons.person_rounded),
     ];
     await showModalBottomSheet<void>(
       context: context,
@@ -534,7 +578,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Widget _home() {
     final todays = tasks.where((t) => t['date'] == today).toList();
-    final brandNew = habits.isEmpty && goals.isEmpty && tasks.isEmpty;
+    final brandNew = habits.isEmpty && goals.isEmpty && tasks.isEmpty && notes.isEmpty;
     return _scroll([
       Row(children: [
         Expanded(
@@ -559,6 +603,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               ActionChip(avatar: const Icon(Icons.bolt_rounded, size: 18), label: const Text('Привычка'), onPressed: _habitSheet),
               ActionChip(avatar: const Icon(Icons.checklist_rounded, size: 18), label: const Text('Задача'), onPressed: _taskSheet),
               ActionChip(avatar: const Icon(Icons.flag_rounded, size: 18), label: const Text('Цель'), onPressed: _goalSheet),
+              ActionChip(avatar: const Icon(Icons.sticky_note_2_rounded, size: 18), label: const Text('Заметка'), onPressed: _noteSheet),
             ]),
           ]),
         ),
@@ -571,9 +616,15 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         if (habits.isEmpty) _empty(Icons.bolt_rounded, 'Добавь первую привычку', button: 'Создать', onTap: _habitSheet),
         ...habits.take(4).map(_habitTile),
         const SizedBox(height: 10),
-        _sectionTitle('Цели', action: 'Все', onAction: () => setState(() => tab = 2)),
+        _sectionTitle('Цели', action: 'Все', onAction: () => setState(() => tab = 4)),
         if (goals.isEmpty) _empty(Icons.flag_rounded, 'Поставь цель, к которой хочешь прийти', button: 'Создать', onTap: _goalSheet),
         ...goals.take(3).map(_goalTile),
+        const SizedBox(height: 10),
+        _sectionTitle('Заметки', action: 'Все', onAction: () => setState(() => tab = 2)),
+        if (notes.isEmpty)
+          _empty(Icons.sticky_note_2_rounded, 'Быстрые мысли и идеи', button: 'Новая заметка', onTap: _noteSheet)
+        else
+          ...([...notes]..sort((a, b) => ((b['updatedAt'] as String?) ?? '').compareTo((a['updatedAt'] as String?) ?? ''))).take(3).map(_noteTile),
       ],
     ]);
   }
@@ -874,6 +925,134 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       ),
     );
   }
+
+  // ───────────────────────── заметки ─────────────────────────
+
+  Widget _notes() {
+    final sorted = [...notes]..sort((a, b) {
+          final ap = a['pinned'] == true ? 0 : 1;
+          final bp = b['pinned'] == true ? 0 : 1;
+          if (ap != bp) return ap - bp;
+          final au = a['updatedAt'] as String? ?? '';
+          final bu = b['updatedAt'] as String? ?? '';
+          return bu.compareTo(au);
+        });
+    return _scroll([
+      _heading('Заметки', 'Текст, фото, голос и напоминания'),
+      if (sorted.isEmpty)
+        _empty(
+          Icons.sticky_note_2_rounded,
+          'Пока нет заметок.\nЗапиши идею, мысль или голосовую заметку.',
+          button: 'Создать заметку',
+          onTap: _noteSheet,
+        )
+      else
+        for (final n in sorted) _noteTile(n),
+      const SizedBox(height: 80),
+    ]);
+  }
+
+  Widget _noteTile(Map<String, dynamic> n) {
+    final title = (n['title'] as String?)?.trim();
+    final body = (n['body'] as String?)?.trim() ?? '';
+    final reminder = n['reminderAt'] as String?;
+    final photos = List<String>.from(n['photos'] as List? ?? const []);
+    final voices = List<String>.from(n['voice'] as List? ?? const []);
+    final pinned = n['pinned'] == true;
+    final preview = body.isEmpty
+        ? (photos.isNotEmpty
+            ? '📷 Фото'
+            : voices.isNotEmpty
+                ? '🎤 Голосовая заметка'
+                : 'Пустая заметка')
+        : body.length > 120
+            ? '${body.substring(0, 120)}…'
+            : body;
+
+    String? reminderLabel;
+    if (reminder != null && reminder.isNotEmpty) {
+      final dt = DateTime.tryParse(reminder);
+      if (dt != null) {
+        final local = dt.toLocal();
+        reminderLabel =
+            '${local.day.toString().padLeft(2, '0')}.${local.month.toString().padLeft(2, '0')} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _card(
+        padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: () => _noteSheet(existing: n),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      if (pinned)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 6),
+                          child: Icon(Icons.push_pin_rounded, size: 16, color: kPurple),
+                        ),
+                      Expanded(
+                        child: Text(
+                          (title == null || title.isEmpty) ? 'Без названия' : title,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text(preview, style: TextStyle(fontSize: 13, color: _muted, height: 1.35), maxLines: 3, overflow: TextOverflow.ellipsis),
+                    if (reminderLabel != null || photos.isNotEmpty || voices.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          if (reminderLabel != null)
+                            _chip(Icons.notifications_active_rounded, reminderLabel),
+                          if (photos.isNotEmpty) _chip(Icons.photo_rounded, '${photos.length}'),
+                          if (voices.isNotEmpty) _chip(Icons.mic_rounded, '${voices.length}'),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              _menu(
+                () => _noteSheet(existing: n),
+                () => _confirmDelete('заметку', () {
+                      final id = n['id'] as String? ?? '';
+                      notes.removeWhere((e) => e['id'] == n['id']);
+                      if (id.isNotEmpty) cancelNoteReminder(id);
+                    }),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(IconData icon, String label) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: kPurple.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 14, color: kPurple),
+          const SizedBox(width: 4),
+          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: kPurple)),
+        ]),
+      );
 
   // ───────────────────────── развитие ─────────────────────────
 
@@ -1504,6 +1683,273 @@ ${taskLines.isEmpty ? '(пока нет)' : taskLines}
         ]);
   }
 
+  Future<void> _noteSheet({Map<String, dynamic>? existing}) async {
+    final title = TextEditingController(text: existing?['title'] as String? ?? '');
+    final body = TextEditingController(text: existing?['body'] as String? ?? '');
+    var pinned = existing?['pinned'] == true;
+    DateTime? reminderAt;
+    final rawReminder = existing?['reminderAt'] as String?;
+    if (rawReminder != null && rawReminder.isNotEmpty) {
+      reminderAt = DateTime.tryParse(rawReminder)?.toLocal();
+    }
+    final photos = List<String>.from(existing?['photos'] as List? ?? const []);
+    final voices = List<String>.from(existing?['voice'] as List? ?? const []);
+    var recording = isRecordingVoice;
+
+    await _sheet(existing == null ? 'Новая заметка' : 'Изменить заметку', (ctx, setS) => [
+          TextField(
+            controller: title,
+            autofocus: existing == null,
+            decoration: const InputDecoration(labelText: 'Заголовок (необязательно)'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: body,
+            minLines: 4,
+            maxLines: 10,
+            decoration: const InputDecoration(
+              labelText: 'Текст заметки',
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Закрепить'),
+            value: pinned,
+            onChanged: (v) => setS(() => pinned = v),
+          ),
+          const SizedBox(height: 4),
+          Text('Напоминание', style: TextStyle(color: _muted, fontSize: 13)),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final now = DateTime.now();
+                  final date = await showDatePicker(
+                    context: ctx,
+                    firstDate: now,
+                    lastDate: now.add(const Duration(days: 3650)),
+                    initialDate: reminderAt ?? now,
+                  );
+                  if (date == null || !ctx.mounted) return;
+                  final time = await showTimePicker(
+                    context: ctx,
+                    initialTime: TimeOfDay.fromDateTime(reminderAt ?? now.add(const Duration(hours: 1))),
+                  );
+                  if (time == null) return;
+                  setS(() {
+                    reminderAt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+                  });
+                },
+                icon: const Icon(Icons.notifications_active_rounded, size: 18),
+                label: Text(
+                  reminderAt == null
+                      ? 'Выбрать дату и время'
+                      : '${reminderAt!.day.toString().padLeft(2, '0')}.${reminderAt!.month.toString().padLeft(2, '0')} '
+                          '${reminderAt!.hour.toString().padLeft(2, '0')}:${reminderAt!.minute.toString().padLeft(2, '0')}',
+                ),
+              ),
+            ),
+            if (reminderAt != null) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Сбросить',
+                onPressed: () => setS(() => reminderAt = null),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 16),
+          Text('Вложения', style: TextStyle(color: _muted, fontSize: 13)),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final source = await showModalBottomSheet<ImageSourceChoice>(
+                    context: ctx,
+                    showDragHandle: true,
+                    builder: (c) => SafeArea(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        ListTile(
+                          leading: const Icon(Icons.photo_library_rounded),
+                          title: const Text('Галерея'),
+                          onTap: () => Navigator.pop(c, ImageSourceChoice.gallery),
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.photo_camera_rounded),
+                          title: const Text('Камера'),
+                          onTap: () => Navigator.pop(c, ImageSourceChoice.camera),
+                        ),
+                        const SizedBox(height: 8),
+                      ]),
+                    ),
+                  );
+                  if (source == null) return;
+                  final path = await pickAndSavePhoto(fromCamera: source == ImageSourceChoice.camera);
+                  if (path != null) {
+                    setS(() => photos.add(path));
+                    _toast('Фото добавлено');
+                  }
+                },
+                icon: const Icon(Icons.photo_camera_rounded, size: 18),
+                label: Text(photos.isEmpty ? 'Фото' : 'Фото (${photos.length})'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                style: recording
+                    ? OutlinedButton.styleFrom(foregroundColor: Colors.redAccent, side: const BorderSide(color: Colors.redAccent))
+                    : null,
+                onPressed: () async {
+                  if (recording) {
+                    final path = await stopVoiceRecording();
+                    setS(() => recording = false);
+                    if (path != null) {
+                      setS(() => voices.add(path));
+                      _toast('Голосовая заметка сохранена');
+                    } else {
+                      _toast('Запись слишком короткая');
+                    }
+                  } else {
+                    final path = await startVoiceRecording();
+                    if (path == null) {
+                      _toast('Нет доступа к микрофону');
+                      return;
+                    }
+                    setS(() => recording = true);
+                    _toast('Идёт запись… Нажми ещё раз, чтобы остановить');
+                  }
+                },
+                icon: Icon(recording ? Icons.stop_rounded : Icons.mic_rounded, size: 18),
+                label: Text(recording ? 'Стоп' : (voices.isEmpty ? 'Голос' : 'Голос (${voices.length})')),
+              ),
+            ),
+          ]),
+          if (photos.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 72,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: photos.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final path = photos[i];
+                  final exists = File(path).existsSync();
+                  return Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: exists
+                            ? Image.file(File(path), width: 72, height: 72, fit: BoxFit.cover)
+                            : Container(
+                                width: 72,
+                                height: 72,
+                                color: _muted.withValues(alpha: 0.2),
+                                child: const Icon(Icons.broken_image_rounded),
+                              ),
+                      ),
+                      Positioned(
+                        top: 2,
+                        right: 2,
+                        child: InkWell(
+                          onTap: () {
+                            deleteMediaFile(path);
+                            setS(() => photos.removeAt(i));
+                          },
+                          child: Container(
+                            decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                            padding: const EdgeInsets.all(2),
+                            child: const Icon(Icons.close, size: 14, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+          if (voices.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (var i = 0; i < voices.length; i++)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.graphic_eq_rounded, color: kPurple),
+                title: Text('Голосовая запись ${i + 1}', style: const TextStyle(fontSize: 13)),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                  onPressed: () {
+                    deleteMediaFile(voices[i]);
+                    setS(() => voices.removeAt(i));
+                  },
+                ),
+              ),
+          ],
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: () async {
+              if (recording) {
+                final path = await stopVoiceRecording();
+                recording = false;
+                if (path != null) voices.add(path);
+              }
+              final t = title.text.trim();
+              final b = body.text.trim();
+              if (t.isEmpty && b.isEmpty && photos.isEmpty && voices.isEmpty) {
+                _toast('Заметка пустая');
+                return;
+              }
+              final nowIso = DateTime.now().toUtc().toIso8601String();
+              late String noteId;
+              _change(() {
+                if (existing != null) {
+                  noteId = existing['id'] as String;
+                  existing['title'] = t;
+                  existing['body'] = b;
+                  existing['pinned'] = pinned;
+                  existing['reminderAt'] = reminderAt?.toUtc().toIso8601String();
+                  existing['photos'] = List<String>.from(photos);
+                  existing['voice'] = List<String>.from(voices);
+                  existing['updatedAt'] = nowIso;
+                } else {
+                  noteId = _newId();
+                  notes.add({
+                    'id': noteId,
+                    'title': t,
+                    'body': b,
+                    'pinned': pinned,
+                    'reminderAt': reminderAt?.toUtc().toIso8601String(),
+                    'photos': List<String>.from(photos),
+                    'voice': List<String>.from(voices),
+                    'createdAt': nowIso,
+                    'updatedAt': nowIso,
+                  });
+                }
+              }, toast: existing == null ? 'Заметка сохранена' : 'Сохранено');
+              Navigator.pop(ctx);
+
+              // Локальное напоминание
+              await cancelNoteReminder(noteId);
+              if (reminderAt != null) {
+                await scheduleNoteReminder(
+                  noteId: noteId,
+                  title: t,
+                  body: b,
+                  when: reminderAt!,
+                );
+              }
+            },
+            child: Text(existing == null ? 'Создать' : 'Сохранить'),
+          ),
+        ]);
+  }
+
   Future<void> _confirmDelete(String what, VoidCallback action) async {
     await showDialog<void>(
       context: context,
@@ -1546,3 +1992,5 @@ ${taskLines.isEmpty ? '(пока нет)' : taskLines}
     );
   }
 }
+
+enum ImageSourceChoice { gallery, camera }

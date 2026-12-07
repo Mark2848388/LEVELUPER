@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth.dart';
 import 'logic.dart';
+import 'notifications.dart';
 import 'ui.dart';
 import 'workspace.dart';
 
@@ -27,6 +28,7 @@ Future<void> main() async {
       debugPrint('Supabase init failed: $e');
     }
   }
+  await initLocalNotifications();
   final prefs = await SharedPreferences.getInstance();
   runApp(LevelUpApp(initialDark: prefs.getBool('levelup_dark') ?? false));
 }
