@@ -1,5 +1,7 @@
-# Android Release build fix
+# Android Release build fix (revision 2)
 
-The GitHub Actions workflow now installs JDK 17 and applies a Gradle init script that sets every KotlinCompile task to JVM target 11. This aligns Kotlin compilation with Android Java compilation and resolves the reported `compileReleaseJavaWithJavac (11)` vs `compileReleaseKotlin (1.8)` validation failure. The build still treats JVM target validation as an error, so a future mismatch is not silently hidden.
+The previous CI script enabled `isCoreLibraryDesugaringEnabled` but could fail to add the matching `coreLibraryDesugaring` dependency when the generated Flutter Gradle Kotlin DSL file had no existing `dependencies {}` block.
 
-The Flutter Android project is generated in CI because this source archive does not include an `android/` directory.
+The workflow now handles both `build.gradle.kts` and `build.gradle`, creates a `dependencies` block when missing, and adds `com.android.tools:desugar_jdk_libs:2.1.4`. This directly addresses the reported `:app:18DexDesugarLibRelease` error: `coreLibraryDesugaring configuration does not contain any dependencies`.
+
+The Android project is generated in CI because this source archive does not include an `android/` directory.
