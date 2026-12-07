@@ -16,7 +16,6 @@ int progressFromSteps(List<bool> steps) => steps.isEmpty
     : (steps.where((v) => v).length / steps.length * 100).round();
 
 const _purple = Color(0xFF7657E8);
-const _ink = Color(0xFF171827);
 
 /// Cloudflare Worker (OpenAI-compatible) for AI mentor
 const _aiBaseUrl = 'https://throbbing-grass-315c.claudebote8.workers.dev';
@@ -335,7 +334,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final todayTasks = tasks.where((t)=>t['date']==today).toList();
     final activeGoals = goals.length;
     return _scroll([
-      Text('ТВОЁ ПРОСТРАНСТВО',style:TextStyle(fontSize:10,letterSpacing:1.6,fontWeight:FontWeight.w800,color:_purple)),
+      const Text('ТВОЁ ПРОСТРАНСТВО',style:TextStyle(fontSize:10,letterSpacing:1.6,fontWeight:FontWeight.w800,color:_purple)),
       const SizedBox(height:8),
       Text('Добрый день, $userName',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-1)),
       const SizedBox(height:5),Text('Маленькие шаги. Осознанный ритм. Реальные изменения.',style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -446,7 +445,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         Text(developmentAreas[i],style:const TextStyle(fontWeight:FontWeight.w700)),Text('${habits.where((h)=>h['area']==developmentAreas[i]).length} привычек в направлении',style:TextStyle(fontSize:11,color:Theme.of(context).colorScheme.onSurfaceVariant)),
       ])),
       const Icon(Icons.arrow_forward_ios,size:14),
-    ]))))),
+    ])))),
   ]);
 
   Widget _analytics()=>_scroll([
@@ -627,7 +626,7 @@ $taskLines
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setD)=>AlertDialog(
       title:const Text('Новая привычка'),content:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:title,decoration:const InputDecoration(labelText:'Название')),
-        const SizedBox(height:12),DropdownButtonFormField<String>(value:area,decoration:const InputDecoration(labelText:'Направление'),items:developmentAreas.map((a)=>DropdownMenuItem(value:a,child:Text(a,overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>setD(()=>area=v??area)),
+        const SizedBox(height:12),DropdownButtonFormField<String>(initialValue:area,decoration:const InputDecoration(labelText:'Направление'),items:developmentAreas.map((a)=>DropdownMenuItem(value:a,child:Text(a,overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>setD(()=>area=v??area)),
       ]),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Отмена')),FilledButton(onPressed:(){if(title.text.trim().isNotEmpty){habits.add({'id':DateTime.now().microsecondsSinceEpoch.toString(),'title':title.text.trim(),'description':'','area':area,'done':<String>[],'streak':0});_refresh();Navigator.pop(ctx);}},child:const Text('Добавить'))],
     )));
@@ -650,7 +649,7 @@ $taskLines
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setD)=>AlertDialog(
       title:const Text('Новая задача'),content:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:title,decoration:const InputDecoration(labelText:'Что нужно сделать?')),
-        const SizedBox(height:10),DropdownButtonFormField<String>(value:priority,decoration:const InputDecoration(labelText:'Приоритет'),items:['Высокий','Средний','Низкий'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>priority=v??priority)),
+        const SizedBox(height:10),DropdownButtonFormField<String>(initialValue:priority,decoration:const InputDecoration(labelText:'Приоритет'),items:['Высокий','Средний','Низкий'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>priority=v??priority)),
         TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:ctx,firstDate:DateTime.now().subtract(const Duration(days:365)),lastDate:DateTime.now().add(const Duration(days:3650)),initialDate:date);if(picked!=null)setD(()=>date=picked);},icon:const Icon(Icons.calendar_today),label:Text('${date.day}.${date.month}.${date.year}')),
       ]),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Отмена')),FilledButton(onPressed:(){if(title.text.trim().isNotEmpty){tasks.add({'id':DateTime.now().microsecondsSinceEpoch.toString(),'title':title.text.trim(),'date':date.toIso8601String().substring(0,10),'time':'09:00','priority':priority,'done':false});_refresh();Navigator.pop(ctx);}},child:const Text('Добавить'))],
