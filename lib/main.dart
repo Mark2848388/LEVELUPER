@@ -13,13 +13,19 @@ import 'workspace.dart';
 export 'logic.dart';
 
 /// Значения по умолчанию (можно переопределить через --dart-define).
-const _defaultSupabaseUrl = 'https://umipwilgvuccxssbzwwk.supabase.co';
-const _defaultSupabaseAnonKey = 'sb_publishable_wgmCBFpiSHX3KhdgFXThBw_2J-rkJ7K';
+const _defaultSupabaseUrl = 'https://scktvxvlkestkikpuejq.supabase.co';
+const _defaultSupabasePublishableKey = 'sb_publishable_R75fFYId-6U4uwbvNJaB2Q_PJBO-dXa';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const url = String.fromEnvironment('SUPABASE_URL', defaultValue: _defaultSupabaseUrl);
-  const key = String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: _defaultSupabaseAnonKey);
+  const key = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+    defaultValue: String.fromEnvironment(
+      'SUPABASE_ANON_KEY',
+      defaultValue: _defaultSupabasePublishableKey,
+    ),
+  );
   if (url.isNotEmpty && key.isNotEmpty) {
     try {
       await Supabase.initialize(url: url, anonKey: key);
